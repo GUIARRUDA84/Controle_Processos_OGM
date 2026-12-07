@@ -447,7 +447,7 @@ function bindNav(){
   if(b)b.onclick=()=>{limparAviso();go(view);};
   const bp=$("#aviso-prazo");
   if(bp)bp.onclick=()=>{ // abre a lista já filtrada pelos vencidos
-    filtro={q:"",status:"",tipo:"",area:"",ext:"",servidor:"",orgao:"",prazo:"venc",de:"",ate:""};
+    filtro={q:"",status:"",tipo:"",area:"",subarea:"",ext:"",servidor:"",orgao:"",prazo:"venc",de:"",ate:""};
     PG.page=0; go("processos");
   };
   $("#nav").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(!b)return;go(b.dataset.v);});
@@ -821,7 +821,7 @@ async function renderPainel(){
     </div>`;
 
   $("#refresh").onclick=()=>{invalidarCache();renderPainel();};
-  const irParaFiltro=(v)=>{filtro={q:"",status:"",tipo:"",area:"",ext:"",servidor:"",orgao:"",prazo:v,de:"",ate:""};PG.page=0;go("processos");};
+  const irParaFiltro=(v)=>{filtro={q:"",status:"",tipo:"",area:"",subarea:"",ext:"",servidor:"",orgao:"",prazo:v,de:"",ate:""};PG.page=0;go("processos");};
   if($("#kpi_fora20"))$("#kpi_fora20").onclick=()=>irParaFiltro("fora20");
   if($("#kpi_fora30"))$("#kpi_fora30").onclick=()=>irParaFiltro("fora30");
   if($("#kpi_semprazo"))$("#kpi_semprazo").onclick=()=>irParaFiltro("semprazo");
@@ -992,7 +992,7 @@ function abrirMapaAmpliado(){
 }
 
 /* ================= LISTA DE PROCESSOS ================= */
-let filtro={q:"",status:"",tipo:"",area:"",ext:"",servidor:"",orgao:"",prazo:"",de:"",ate:""};
+let filtro={q:"",status:"",tipo:"",area:"",subarea:"",ext:"",servidor:"",orgao:"",prazo:"",de:"",ate:""};
 let buscaTimer=null;
 let PRAZO_SRC=null; // "vw_processos" se a visão existir; senão "processos"
 async function fontePrazo(){
@@ -1008,6 +1008,7 @@ async function renderProcessos(){
   const statusOpts=[...AUX.status].sort(byPt()).map(s=>`<option>${esc(s)}</option>`).join("");
   const tipoOpts=[...(AUX.tipos_demanda||[])].sort(byPt()).map(t=>`<option>${esc(t)}</option>`).join("");
   const areaOpts=[...new Set(AUX.taxonomia.map(t=>t.area))].sort(byPt()).map(a=>`<option>${esc(a)}</option>`).join("");
+  const subOpts=[...new Set(AUX.taxonomia.map(t=>t.subarea))].filter(Boolean).sort(byPt()).map(s=>`<option>${esc(s)}</option>`).join("");
   const servOpts=[...AUX.servidores].sort(byPt('nome')).map(s=>`<option>${esc(s.nome)}</option>`).join("");
   const orgOpts=[...AUX.orgaos].sort(byPt('sigla')).map(o=>`<option value="${esc(o.sigla)}">${esc(o.sigla)} — ${esc(o.nome)}</option>`).join("");
   app.innerHTML=`
@@ -1022,6 +1023,7 @@ async function renderProcessos(){
         <select id="fstatus"><option value="">Todas as situações</option>${statusOpts}</select>
         <select id="ftipo"><option value="">Todas as tipologias</option>${tipoOpts}</select>
         <select id="farea"><option value="">Todas as áreas</option><option value="__SEM_CLASSIF__">— Sem classificação —</option>${areaOpts}</select>
+        <select id="fsubarea"><option value="">Todas as subáreas</option><option value="__SEM_SUB__">— Sem subárea —</option>${subOpts}</select>
         <select id="fext"><option value="">Tramitação (todas)</option><option value="sim">Em tramitação externa</option><option value="nao">Dentro da OGM</option></select>
         <select id="fserv"><option value="">Todos os servidores</option>${servOpts}</select>
         <select id="forgao"><option value="">Todos os órgãos</option>${orgOpts}</select>
@@ -1053,16 +1055,28 @@ async function renderProcessos(){
     buscaTimer=setTimeout(()=>{PG.page=0;fetchRows();},400);}); // espera parar de digitar
   const bind=(id,campo)=>{const el=$(id);el.value=filtro[campo];
     el.onchange=e=>{filtro[campo]=e.target.value;PG.page=0;fetchRows();};};
-  bind("#fstatus","status");bind("#ftipo","tipo");bind("#farea","area");bind("#fext","ext");
+  bind("#fstatus","status");bind("#ftipo","tipo");bind("#fext","ext");bind("#fsubarea","subarea");
   bind("#fserv","servidor");bind("#forgao","orgao");bind("#fprazo","prazo");
   bind("#fde","de");bind("#fate","ate");
+  // área em cascata: ao trocar a área, repopula as subáreas e zera a seleção de subárea
+  $("#farea").onchange=e=>{
+    filtro.area=e.target.value; filtro.subarea="";
+    const sel=$("#fsubarea");
+    if(sel){
+      const lista=(filtro.area && filtro.area!=="__SEM_CLASSIF__")
+        ? [...new Set(AUX.taxonomia.filter(t=>t.area===filtro.area).map(t=>t.subarea))].filter(Boolean).sort(byPt())
+        : [...new Set(AUX.taxonomia.map(t=>t.subarea))].filter(Boolean).sort(byPt());
+      sel.innerHTML=`<option value="">Todas as subáreas</option><option value="__SEM_SUB__">— Sem subárea —</option>`+lista.map(s=>`<option>${esc(s)}</option>`).join("");
+    }
+    PG.page=0; fetchRows();
+  };
   await fontePrazo();
   // avisa se o filtro "Concluídos fora do prazo" precisar da visão ainda não criada
   $("#fprazo").addEventListener("change",()=>{
     if(filtro.prazo==="fora" && PRAZO_SRC!=="vw_processos")
       toast("Para este filtro, rode o script prazo_situacao.sql no Supabase.");
   });
-  $("#flimpar").onclick=()=>{filtro={q:"",status:"",tipo:"",area:"",ext:"",servidor:"",orgao:"",prazo:"",de:"",ate:""};PG.page=0;renderProcessos();};
+  $("#flimpar").onclick=()=>{filtro={q:"",status:"",tipo:"",area:"",subarea:"",ext:"",servidor:"",orgao:"",prazo:"",de:"",ate:""};PG.page=0;renderProcessos();};
   $("#pgprev").onclick=()=>{if(PG.page>0){PG.page--;fetchRows();}};
   $("#pgnext").onclick=()=>{if((PG.page+1)*PG.size<PG.total){PG.page++;fetchRows();}};
   await fetchRows();
@@ -1077,6 +1091,8 @@ function queryProcessos(sel,opts){
   if(filtro.tipo)q=q.eq("tipo_demanda",filtro.tipo);
   if(filtro.area==="__SEM_CLASSIF__")q=q.or("area.is.null,area.eq.");
   else if(filtro.area)q=q.eq("area",filtro.area);
+  if(filtro.subarea==="__SEM_SUB__")q=q.or("subarea.is.null,subarea.eq.");
+  else if(filtro.subarea)q=q.eq("subarea",filtro.subarea);
   if(filtro.servidor)q=q.eq("servidor",filtro.servidor);
   if(filtro.ext==="sim")q=q.eq("tramitacao_ext",true);
   if(filtro.ext==="nao")q=q.eq("tramitacao_ext",false);
