@@ -1021,7 +1021,7 @@ async function renderProcessos(){
       <div class="toolbar">
         <select id="fstatus"><option value="">Todas as situações</option>${statusOpts}</select>
         <select id="ftipo"><option value="">Todas as tipologias</option>${tipoOpts}</select>
-        <select id="farea"><option value="">Todas as áreas</option>${areaOpts}</select>
+        <select id="farea"><option value="">Todas as áreas</option><option value="__SEM_CLASSIF__">— Sem classificação —</option>${areaOpts}</select>
         <select id="fext"><option value="">Tramitação (todas)</option><option value="sim">Em tramitação externa</option><option value="nao">Dentro da OGM</option></select>
         <select id="fserv"><option value="">Todos os servidores</option>${servOpts}</select>
         <select id="forgao"><option value="">Todos os órgãos</option>${orgOpts}</select>
@@ -1075,7 +1075,8 @@ function queryProcessos(sel,opts){
   let q=sb.from(usaView?"vw_processos":"processos").select(sel,opts);
   if(filtro.status)q=q.eq("status",filtro.status);
   if(filtro.tipo)q=q.eq("tipo_demanda",filtro.tipo);
-  if(filtro.area)q=q.eq("area",filtro.area);
+  if(filtro.area==="__SEM_CLASSIF__")q=q.or("area.is.null,area.eq.");
+  else if(filtro.area)q=q.eq("area",filtro.area);
   if(filtro.servidor)q=q.eq("servidor",filtro.servidor);
   if(filtro.ext==="sim")q=q.eq("tramitacao_ext",true);
   if(filtro.ext==="nao")q=q.eq("tramitacao_ext",false);
