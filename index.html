@@ -77,12 +77,25 @@
   .rel-doc .rel-foot{font-size:11px;color:var(--muted);text-align:center;padding:14px 24px;border-top:1px solid var(--linha)}
   .rel-doc .chart-box{height:230px}
   .rel-doc .chart-box.tallbox{height:300px}
+  .rel-tabelas{display:none}
+  .rel-tab{margin:0 0 14px}
+  .rel-tab-h{font-size:12.5px;font-weight:700;color:#0a2a6b;margin:12px 0 5px;display:flex;justify-content:space-between;align-items:baseline}
+  .rel-tab-n{font-size:10.5px;font-weight:500;color:var(--muted)}
+  .rel-grid{width:100%;border-collapse:collapse;font-size:11.5px}
+  .rel-grid th,.rel-grid td{border:1px solid #d9e0ec;padding:4px 8px;text-align:left;vertical-align:top}
+  .rel-grid th{background:#eef3fb;color:#0a2a6b;font-weight:600}
+  .rel-grid td.num,.rel-grid th.num{text-align:right;white-space:nowrap;width:72px}
+  .rel-grid tr.tot td{font-weight:700;background:#f7f9fc;border-top:2px solid #0056EF}
+  .rel-grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
   @media print{
     header,nav,.no-print,.aviso-prazo,#modal-root{display:none!important}
     body{background:#fff!important}
     #app{padding:0!important;margin:0!important;max-width:none!important}
     .rel-doc{border:none!important;border-radius:0!important;box-shadow:none!important}
-    .rel-doc .card,.rel-doc .chart-card,.rel-doc .rel-head,.rel-doc .rel-sec,.rel-doc .kpi{break-inside:avoid}
+    .rel-graficos{display:none!important}
+    .rel-tabelas{display:block!important}
+    .rel-doc .rel-head,.rel-doc .kpi,.rel-tab:not(.span2),.rel-grid tr{break-inside:avoid}
+    .rel-grid thead{display:table-header-group}
     @page{size:A4;margin:12mm 10mm 14mm}
   }
   @media(max-width:680px){.rel-charts{grid-template-columns:1fr}}
@@ -1008,8 +1021,8 @@ async function relAggManif(rf){
     if(data.length<passo)break;
     from+=passo;
   }
-  const top=(o,n)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,n||10);
-  return {total,area:top(area),subarea:top(sub),eixo:top(eixo,13),meta:top(meta,20),
+  const full=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]);
+  return {total,area:full(area),subarea:full(sub),eixo:full(eixo),meta:full(meta),
     ods:Object.entries(ods).map(([k,v])=>[Number(k),v]).sort((a,b)=>a[0]-b[0])};
 }
 function relMensal(proc,rf){
@@ -1025,6 +1038,12 @@ function relMensal(proc,rf){
   return meses.map(m=>[m,
     proc.filter(x=>String(x.data_entrada||'').slice(0,7)===m).length,
     proc.filter(x=>conc(x)&&String(dc(x)||'').slice(0,7)===m).length]);
+}
+function relDist(arr,fn){const o={};arr.forEach(x=>{let k=fn(x);if(k==null)return;k=String(k).trim();if(!k)return;o[k]=(o[k]||0)+1;});return Object.entries(o).sort((a,b)=>b[1]-a[1]);}
+function relTabela(titulo,pares,rotulo,base,cls){
+  const tot=pares.reduce((s,x)=>s+(x[1]||0),0); const b=base||tot;
+  const linhas=pares.map(x=>`<tr><td>${esc(String(x[0]))}</td><td class="num">${x[1]}</td><td class="num">${b?Math.round(x[1]/b*100):0}%</td></tr>`).join('');
+  return `<div class="rel-tab ${cls||''}"><div class="rel-tab-h">${esc(titulo)} <span class="rel-tab-n">${pares.length} item(ns)</span></div><table class="rel-grid"><thead><tr><th>${esc(rotulo)}</th><th class="num">Qtd.</th><th class="num">%</th></tr></thead><tbody>${linhas||'<tr><td colspan="3" class="muted">sem dados no recorte</td></tr>'}<tr class="tot"><td>Total</td><td class="num">${tot}</td><td class="num">${(b&&b!==tot)?Math.round(tot/b*100)+'%':'100%'}</td></tr></tbody></table></div>`;
 }
 async function relGerar(){
   const rf=relFiltros();
@@ -1051,6 +1070,31 @@ async function relGerar(){
   const filtrosTxt=fa.length?fa.join(' · '):'nenhum filtro adicional';
   const geradoEm=new Date().toLocaleString('pt-BR');
   const odsPares=S.ods||[];
+  const baseM=(ag&&ag.total)?ag.total:(S.manifestacoes||0);
+  const tStatus=relDist(proc,x=>x.status), tTipo=relDist(proc,x=>x.tipo_demanda),
+        tUnidade=relDist(proc,x=>x.unidade_resp), tServ=relDist(proc,x=>x.servidor),
+        tOrgao=relDist(proc,x=>x.orgao_demandado), tBairro=relDist(proc,x=>x.bairro);
+  const extN=(S.externos||0), tTram=[['Na OGM',total-extN],['Em órgão externo',extN]];
+  const mesRows=(S.mensal||[]).map(x=>{const a=String(x[0]).split('-');return `<tr><td>${a[1]}/${a[0]}</td><td class="num">${x[1]}</td><td class="num">${x[2]}</td></tr>`;}).join('');
+  const totEnt=(S.mensal||[]).reduce((s,x)=>s+x[1],0), totCon=(S.mensal||[]).reduce((s,x)=>s+x[2],0);
+  const tabMensal=`<div class="rel-tab span2"><div class="rel-tab-h">Evolução mensal</div><table class="rel-grid"><thead><tr><th>Mês</th><th class="num">Entradas</th><th class="num">Conclusões</th></tr></thead><tbody>${mesRows||'<tr><td colspan="3" class="muted">sem dados</td></tr>'}<tr class="tot"><td>Total</td><td class="num">${totEnt}</td><td class="num">${totCon}</td></tr></tbody></table></div>`;
+  const tabelasHTML=
+    `<div class="rel-sec">Resumo tabular completo — ${total} processo(s) · ${baseM} manifestação(ões)</div>`+
+    tabMensal+
+    relTabela('Áreas temáticas',S.area||[],'Área',baseM,'span2')+
+    relTabela('Subáreas temáticas',S.subarea||[],'Subárea',baseM,'span2')+
+    relTabela('Eixos temáticos',S.eixo||[],'Eixo',baseM,'span2')+
+    relTabela('Metas ODS',S.meta||[],'Meta',baseM,'span2')+
+    relTabela('Órgãos demandados',tOrgao,'Órgão',total,'span2')+
+    relTabela('Unidades responsáveis',tUnidade,'Unidade',total,'span2')+
+    relTabela('Servidores',tServ,'Servidor',total,'span2')+
+    relTabela('Bairros',tBairro,'Bairro',total,'span2')+
+    `<div class="rel-grid2">`+
+      relTabela('ODS',(S.ods||[]).map(x=>['ODS '+x[0],x[1]]),'ODS',baseM)+
+      relTabela('Situação',tStatus,'Situação',total)+
+      relTabela('Tipo de demanda',tTipo,'Tipo',total)+
+      relTabela('Tramitação',tTram,'Local',total)+
+    `</div>`;
   const kpi=(n,l,s,cls)=>`<div class="card kpi ${cls||''}"><div class="n">${n}</div><div class="l">${l}</div>${s?`<div class="sub2">${s}</div>`:''}</div>`;
   out.innerHTML=`
     <div class="no-print" style="margin-bottom:12px;display:flex;gap:10px;align-items:center">
@@ -1076,6 +1120,7 @@ async function relGerar(){
           ${kpi(S.fora30||0,'Fora do prazo — 30 dias','em aberto > 30 dias (20+10)','r')}
           ${kpi(S.sem_prazo||0,'Sem prazo aplicável','fora dos indicadores de prazo')}
         </div>
+        <div class="rel-graficos">
         <div class="rel-sec">Evolução temporal</div>
         <div class="card chart-card"><h3>Entradas × Conclusões por mês</h3><p class="cap">Fluxo de entrada e vazão no período</p><div class="chart-box"><canvas id="rel_ch_tempo"></canvas></div></div>
         <div class="rel-sec">Distribuições</div>
@@ -1095,6 +1140,8 @@ async function relGerar(){
         <div class="card chart-card"><div class="chart-box"><canvas id="rel_ch_ods"></canvas></div>
           <div class="ods-tiles">${odsPares.map(x=>{const o=AUX.ods.find(y=>y.numero===Number(x[0]))||{};return `<div class="ods-tile"><span class="sq" style="background:${ODS_COLORS[x[0]]||'#5a6480'}">${x[0]}</span><span><b>${esc(o.nome||('ODS '+x[0]))}</b><br>${x[1]} manifestação(ões)</span></div>`;}).join('')}</div>
         </div>
+        </div><!--/rel-graficos-->
+        <div class="rel-tabelas">${tabelasHTML}</div>
       </div>
       <div class="rel-foot">Ouvidoria-Geral do Município de Londrina — Relatório gerado em ${geradoEm}</div>
     </div>`;
@@ -1109,7 +1156,7 @@ async function relGerar(){
       options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:12,font:{size:11}}}},
         scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{precision:0}}}}}));
   }
-  const dS=S.status||[],dT=S.tipo||[],dA=S.area||[],dSub=S.subarea||[],dE=S.eixo||[],dM=S.meta||[],dO=S.orgao||[],dU=S.unidade||[],dServ=S.servidor||[];
+  const dS=S.status||[],dT=S.tipo||[],dA=(S.area||[]).slice(0,10),dSub=(S.subarea||[]).slice(0,10),dE=(S.eixo||[]).slice(0,13),dM=(S.meta||[]).slice(0,20),dO=S.orgao||[],dU=S.unidade||[],dServ=S.servidor||[];
   mkChart('rel_ch_status','doughnut',dS.map(x=>x[0]),dS.map(x=>x[1]));
   mkChart('rel_ch_tipo','bar',dT.map(x=>x[0]),dT.map(x=>x[1]),{color:'#7A5CF0'});
   mkChart('rel_ch_eixo','bar',dE.map(x=>x[0]),dE.map(x=>x[1]),{horizontal:true,color:'#6A4CF0'});
