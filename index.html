@@ -60,6 +60,32 @@
   .kpi.o::before{background:var(--laranja)} .kpi.r::before{background:var(--vermelho)}
   .kpi.b::before{background:#7A5CF0}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+    /* ===== Relatórios ===== */
+  .rel-filtros{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:12px}
+  .rel-filtros .fg{display:flex;flex-direction:column;gap:3px}
+  .rel-filtros .fg label{font-size:11px;color:var(--muted);font-weight:600}
+  .rel-charts{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .rel-doc{background:#fff;border:1px solid var(--linha);border-radius:12px;overflow:hidden}
+  .rel-doc .rel-head{display:flex;align-items:center;gap:14px;border-bottom:3px solid #0056EF;padding:18px 24px}
+  .rel-doc .rel-head .bar{width:6px;height:46px;background:#0056EF;border-radius:3px;flex:0 0 auto}
+  .rel-doc .rel-head h1{font-size:17px;margin:0;color:#0a2a6b;letter-spacing:.3px}
+  .rel-doc .rel-head .sub{font-size:12px;color:var(--muted);margin-top:3px}
+  .rel-doc .rel-meta{font-size:12px;color:#333;padding:11px 24px;border-bottom:1px solid var(--linha);background:#f7f9fc}
+  .rel-doc .rel-meta b{color:#0a2a6b}
+  .rel-doc .rel-body{padding:16px 24px}
+  .rel-doc .rel-sec{font-size:12.5px;font-weight:700;color:#0a2a6b;text-transform:uppercase;letter-spacing:.4px;margin:20px 0 10px;border-left:4px solid #0056EF;padding-left:8px}
+  .rel-doc .rel-foot{font-size:11px;color:var(--muted);text-align:center;padding:14px 24px;border-top:1px solid var(--linha)}
+  .rel-doc .chart-box{height:230px}
+  .rel-doc .chart-box.tallbox{height:300px}
+  @media print{
+    header,nav,.no-print,.aviso-prazo,#modal-root{display:none!important}
+    body{background:#fff!important}
+    #app{padding:0!important;margin:0!important;max-width:none!important}
+    .rel-doc{border:none!important;border-radius:0!important;box-shadow:none!important}
+    .rel-doc .card,.rel-doc .chart-card,.rel-doc .rel-head,.rel-doc .rel-sec,.rel-doc .kpi{break-inside:avoid}
+    @page{size:A4;margin:12mm 10mm 14mm}
+  }
+  @media(max-width:680px){.rel-charts{grid-template-columns:1fr}}
   @media(max-width:820px){.grid2{grid-template-columns:1fr}}
   .bar-row{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:13px}
   .bar-row .lbl{width:44%;color:var(--texto)}
@@ -249,6 +275,7 @@
     <button data-v="processos">Processos</button>
     <button data-v="recomendacoes">Tramitação Processual</button>
     <button data-v="auxiliares">Gestão do Sistema</button>
+    <button data-v="relatorios">Relatórios</button>
     <a class="navlink" href="avaliacao.html" title="Avaliação de Serviços Públicos — Lei nº 13.460/2017, art. 7º">Avaliação de Serviços</a>
   </div>
 </nav>
@@ -459,6 +486,7 @@ function go(v){
   else if(v==="processos")renderProcessos();
   else if(v==="recomendacoes")renderRecomendacoes();
   else if(v==="auxiliares")renderAuxiliares();
+  else if(v==="relatorios")renderRelatorios();
 }
 
 /* dados auxiliares: usa o banco; se a tabela estiver vazia, cai no SEED (em memória) */
@@ -871,6 +899,228 @@ async function renderPainel(){
       if(t)t.onclick=()=>abrirMapaAmpliado();
     });
   }
+}
+
+/* ===== ABA RELATÓRIOS — relatório gerencial por período/filtros ===== */
+function renderRelatorios(){
+  const statusOpts=[...AUX.status].sort(byPt()).map(s=>`<option>${esc(s)}</option>`).join("");
+  const tipoOpts=[...(AUX.tipos_demanda||[])].sort(byPt()).map(t=>`<option>${esc(t)}</option>`).join("");
+  const areaOpts=[...new Set(AUX.taxonomia.map(t=>t.area))].filter(Boolean).sort(byPt()).map(a=>`<option>${esc(a)}</option>`).join("");
+  const subOpts=[...new Set(AUX.taxonomia.map(t=>t.subarea))].filter(Boolean).sort(byPt()).map(s=>`<option>${esc(s)}</option>`).join("");
+  const servOpts=[...AUX.servidores].sort(byPt('nome')).map(s=>`<option>${esc(s.nome)}</option>`).join("");
+  const orgOpts=[...AUX.orgaos].sort(byPt('sigla')).map(o=>`<option value="${esc(o.sigla)}">${esc(o.sigla)} — ${esc(o.nome)}</option>`).join("");
+  const anoAtual=new Date().getFullYear();
+  let anoOpts=`<option value="">Ano…</option>`;
+  for(let y=anoAtual;y>=anoAtual-4;y--)anoOpts+=`<option>${y}</option>`;
+  const mesNomes=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+  let mesOpts=`<option value="">Mês…</option>`+mesNomes.map((m,i)=>`<option value="${String(i+1).padStart(2,'0')}">${String(i+1).padStart(2,'0')} — ${m}</option>`).join("");
+  app.innerHTML=`
+    <div class="card pad no-print">
+      <div class="toolbar"><h2 style="margin:0;font-size:16px">Relatório gerencial</h2>
+        <span class="muted small" style="margin-left:auto">Escolha período e filtros e clique em Gerar.</span></div>
+      <div class="rel-filtros">
+        <div class="fg"><label>De</label><input type="date" id="rel_de"></div>
+        <div class="fg"><label>Até</label><input type="date" id="rel_ate"></div>
+        <div class="fg"><label>Ano</label><select id="rel_ano">${anoOpts}</select></div>
+        <div class="fg"><label>Mês</label><select id="rel_mes">${mesOpts}</select></div>
+        <div class="fg"><label>Situação</label><select id="rel_status"><option value="">Todas</option>${statusOpts}</select></div>
+        <div class="fg"><label>Tipologia</label><select id="rel_tipo"><option value="">Todas</option>${tipoOpts}</select></div>
+        <div class="fg"><label>Área</label><select id="rel_area"><option value="">Todas</option><option value="__SEM_CLASSIF__">— Sem classificação —</option>${areaOpts}</select></div>
+        <div class="fg"><label>Subárea</label><select id="rel_subarea"><option value="">Todas</option><option value="__SEM_SUB__">— Sem subárea —</option>${subOpts}</select></div>
+        <div class="fg"><label>Órgão</label><select id="rel_orgao"><option value="">Todos</option>${orgOpts}</select></div>
+        <div class="fg"><label>Servidor</label><select id="rel_serv"><option value="">Todos</option>${servOpts}</select></div>
+        <div class="fg"><label>&nbsp;</label><button class="btn primary" id="rel_gerar">Gerar relatório</button></div>
+      </div>
+    </div>
+    <div id="rel_saida"></div>`;
+  const aplicaAtalho=()=>{
+    const ano=$("#rel_ano").value, mes=$("#rel_mes").value;
+    if(!ano)return;
+    if(mes){const u=new Date(Number(ano),Number(mes),0).getDate();
+      $("#rel_de").value=`${ano}-${mes}-01`; $("#rel_ate").value=`${ano}-${mes}-${String(u).padStart(2,'0')}`;}
+    else{$("#rel_de").value=`${ano}-01-01`; $("#rel_ate").value=`${ano}-12-31`;}
+  };
+  $("#rel_ano").onchange=aplicaAtalho; $("#rel_mes").onchange=aplicaAtalho;
+  $("#rel_area").onchange=e=>{
+    const sel=$("#rel_subarea"); if(!sel)return;
+    const v=e.target.value;
+    const lista=(v && v!=="__SEM_CLASSIF__")
+      ? [...new Set(AUX.taxonomia.filter(t=>t.area===v).map(t=>t.subarea))].filter(Boolean).sort(byPt())
+      : [...new Set(AUX.taxonomia.map(t=>t.subarea))].filter(Boolean).sort(byPt());
+    sel.innerHTML=`<option value="">Todas</option><option value="__SEM_SUB__">— Sem subárea —</option>`+lista.map(s=>`<option>${esc(s)}</option>`).join("");
+  };
+  $("#rel_gerar").onclick=relGerar;
+}
+
+function relFiltros(){
+  return {de:$("#rel_de").value||"", ate:$("#rel_ate").value||"",
+    status:$("#rel_status").value||"", tipo:$("#rel_tipo").value||"",
+    area:$("#rel_area").value||"", subarea:$("#rel_subarea").value||"",
+    orgao:$("#rel_orgao").value||"", servidor:$("#rel_serv").value||""};
+}
+function relQ(rf,sel){
+  let q=sb.from("processos").select(sel);
+  if(rf.de)q=q.gte("data_entrada",rf.de);
+  if(rf.ate)q=q.lte("data_entrada",rf.ate);
+  if(rf.status)q=q.eq("status",rf.status);
+  if(rf.tipo)q=q.eq("tipo_demanda",rf.tipo);
+  if(rf.area==="__SEM_CLASSIF__")q=q.or("area.is.null,area.eq.");
+  else if(rf.area)q=q.eq("area",rf.area);
+  if(rf.subarea==="__SEM_SUB__")q=q.or("subarea.is.null,subarea.eq.");
+  else if(rf.subarea)q=q.eq("subarea",rf.subarea);
+  if(rf.orgao)q=q.ilike("orgao_demandado","%"+rf.orgao+"%");
+  if(rf.servidor)q=q.eq("servidor",rf.servidor);
+  return q;
+}
+async function relCarregaProc(rf){
+  const cols="id,status,tipo_demanda,area,subarea,unidade_resp,servidor,bairro,orgaos,orgao_demandado,ods,data_entrada,doc_data_saida,doc_tipo,net_acatada,prazo_interno,prazo_prorrogado,prorrogado,sem_prazo,tramitacao_ext,updated_at";
+  let todos=[],from=0;const passo=1000;
+  for(let i=0;i<80;i++){
+    const {data,error}=await relQ(rf,cols).order("data_entrada",{ascending:true}).range(from,from+passo-1);
+    if(error||!data||!data.length)break;
+    todos=todos.concat(data);
+    if(data.length<passo)break;
+    from+=passo;
+  }
+  return todos;
+}
+async function relAggManif(rf){
+  const area={},sub={},eixo={},meta={},ods={};let total=0,from=0;const passo=1000;
+  for(let i=0;i<80;i++){
+    let q=sb.from("manifestacoes").select("eixo,area,subarea,ods,ods_metas,processos!inner(data_entrada,status,tipo_demanda,area,subarea,orgao_demandado,servidor)");
+    if(rf.de)q=q.gte("processos.data_entrada",rf.de);
+    if(rf.ate)q=q.lte("processos.data_entrada",rf.ate);
+    if(rf.status)q=q.eq("processos.status",rf.status);
+    if(rf.tipo)q=q.eq("processos.tipo_demanda",rf.tipo);
+    if(rf.area && rf.area!=="__SEM_CLASSIF__")q=q.eq("processos.area",rf.area);
+    if(rf.subarea && rf.subarea!=="__SEM_SUB__")q=q.eq("processos.subarea",rf.subarea);
+    if(rf.orgao)q=q.ilike("processos.orgao_demandado","%"+rf.orgao+"%");
+    if(rf.servidor)q=q.eq("processos.servidor",rf.servidor);
+    const {data,error}=await q.range(from,from+passo-1);
+    if(error||!data||!data.length)break;
+    data.forEach(m=>{total++;
+      const a=(m.area&&m.area.trim())?m.area:"(sem área)";area[a]=(area[a]||0)+1;
+      if(m.eixo&&m.eixo.trim())eixo[m.eixo]=(eixo[m.eixo]||0)+1;
+      if(m.subarea&&m.subarea.trim())sub[m.subarea]=(sub[m.subarea]||0)+1;
+      (m.ods_metas||[]).forEach(c=>{if(c)meta[c]=(meta[c]||0)+1;});
+      (m.ods||[]).forEach(o=>{const n=Number(o);if(n>=1&&n<=17)ods[n]=(ods[n]||0)+1;});
+    });
+    if(data.length<passo)break;
+    from+=passo;
+  }
+  const top=(o,n)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,n||10);
+  return {total,area:top(area),subarea:top(sub),eixo:top(eixo,13),meta:top(meta,20),
+    ods:Object.entries(ods).map(([k,v])=>[Number(k),v]).sort((a,b)=>a[0]-b[0])};
+}
+function relMensal(proc,rf){
+  const conc=x=>["Concluído","Arquivado"].includes(x.status);
+  const dc=x=>x.doc_data_saida||(x.updated_at?String(x.updated_at).slice(0,10):null);
+  let minM=null,maxM=null;
+  const add=m=>{if(!m||m.length<7)return;if(!minM||m<minM)minM=m;if(!maxM||m>maxM)maxM=m;};
+  if(rf.de)add(rf.de.slice(0,7)); if(rf.ate)add(rf.ate.slice(0,7));
+  proc.forEach(x=>{add(String(x.data_entrada||'').slice(0,7));if(conc(x))add(String(dc(x)||'').slice(0,7));});
+  if(!minM||!maxM)return [];
+  const meses=[];let y=Number(minM.slice(0,4)),mo=Number(minM.slice(5,7));
+  for(let i=0;i<48;i++){const key=y+'-'+String(mo).padStart(2,'0');meses.push(key);if(key===maxM)break;mo++;if(mo>12){mo=1;y++;}}
+  return meses.map(m=>[m,
+    proc.filter(x=>String(x.data_entrada||'').slice(0,7)===m).length,
+    proc.filter(x=>conc(x)&&String(dc(x)||'').slice(0,7)===m).length]);
+}
+async function relGerar(){
+  const rf=relFiltros();
+  const out=$("#rel_saida");
+  out.innerHTML=`<div class="empty">Gerando relatório…</div>`;
+  PAINEL_CHARTS.forEach(c=>{try{c.destroy();}catch(e){}});PAINEL_CHARTS=[];
+  let proc,ag;
+  try{ proc=await relCarregaProc(rf); ag=await relAggManif(rf); }
+  catch(e){ out.innerHTML=`<div class="empty">Falha ao gerar o relatório: ${esc(e.message||String(e))}</div>`; return; }
+  const S=statsLocal(proc);
+  if(ag){S.manifestacoes=ag.total;
+    if(ag.area.length)S.area=ag.area; if(ag.subarea.length)S.subarea=ag.subarea;
+    S.eixo=ag.eixo; S.meta=ag.meta; if(ag.ods.length)S.ods=ag.ods;}
+  S.mensal=relMensal(proc,rf);
+  const total=S.total||0, pct=n=>total?Math.round(n/total*100):0;
+  const periodoTxt=(rf.de||rf.ate)?`${rf.de?fmtDate(rf.de):'início'} a ${rf.ate?fmtDate(rf.ate):'hoje'}`:'todo o período';
+  const fa=[];
+  if(rf.status)fa.push('situação: '+rf.status);
+  if(rf.tipo)fa.push('tipologia: '+rf.tipo);
+  if(rf.area)fa.push('área: '+(rf.area==="__SEM_CLASSIF__"?'sem classificação':rf.area));
+  if(rf.subarea)fa.push('subárea: '+(rf.subarea==="__SEM_SUB__"?'sem subárea':rf.subarea));
+  if(rf.orgao)fa.push('órgão: '+rf.orgao);
+  if(rf.servidor)fa.push('servidor: '+rf.servidor);
+  const filtrosTxt=fa.length?fa.join(' · '):'nenhum filtro adicional';
+  const geradoEm=new Date().toLocaleString('pt-BR');
+  const odsPares=S.ods||[];
+  const kpi=(n,l,s,cls)=>`<div class="card kpi ${cls||''}"><div class="n">${n}</div><div class="l">${l}</div>${s?`<div class="sub2">${s}</div>`:''}</div>`;
+  out.innerHTML=`
+    <div class="no-print" style="margin-bottom:12px;display:flex;gap:10px;align-items:center">
+      <button class="btn primary" id="rel_print">🖨 Imprimir / Salvar PDF</button>
+      <span class="muted small">${total} processo(s) · ${S.manifestacoes||0} manifestação(ões) no recorte</span>
+    </div>
+    <div class="rel-doc" id="relatorio">
+      <div class="rel-head"><div class="bar"></div>
+        <div><h1>OUVIDORIA-GERAL DO MUNICÍPIO DE LONDRINA</h1>
+          <div class="sub">Controladoria-Geral do Município · Relatório Gerencial de Manifestações</div></div>
+      </div>
+      <div class="rel-meta"><b>Período:</b> ${periodoTxt} &nbsp;·&nbsp; <b>Filtros:</b> ${esc(filtrosTxt)} &nbsp;·&nbsp; <b>Gerado em:</b> ${geradoEm}</div>
+      <div class="rel-body">
+        <div class="rel-sec">Indicadores do período</div>
+        <div class="kpis">
+          ${kpi(total,'Processos no total',`${S.lai||0} LAI · ${S.externos||0} em tramitação externa`)}
+          ${kpi(S.manifestacoes||0,'Manifestações','contadas por manifestação','b')}
+          ${kpi(S.abertos||0,'Em andamento',`idade média ${S.idade_med==null?'—':S.idade_med+' dias'}`,'g')}
+          ${kpi(S.concluidos||0,'Concluídos',`${pct(S.concluidos||0)}% do total`)}
+          ${kpi(S.vencidos||0,'Vencidos em aberto',`${pct(S.vencidos||0)}% do total`,'r')}
+          ${kpi(S.tmed==null?'—':S.tmed,'Tempo médio de conclusão','em dias','y')}
+          ${kpi(S.fora20||0,'Fora do prazo — 20 dias','em aberto há mais de 20 dias','o')}
+          ${kpi(S.fora30||0,'Fora do prazo — 30 dias','em aberto > 30 dias (20+10)','r')}
+          ${kpi(S.sem_prazo||0,'Sem prazo aplicável','fora dos indicadores de prazo')}
+        </div>
+        <div class="rel-sec">Evolução temporal</div>
+        <div class="card chart-card"><h3>Entradas × Conclusões por mês</h3><p class="cap">Fluxo de entrada e vazão no período</p><div class="chart-box"><canvas id="rel_ch_tempo"></canvas></div></div>
+        <div class="rel-sec">Distribuições</div>
+        <div class="rel-charts">
+          <div class="card chart-card"><h3>Por situação</h3><div class="chart-box"><canvas id="rel_ch_status"></canvas></div></div>
+          <div class="card chart-card"><h3>Por tipo de demanda</h3><div class="chart-box"><canvas id="rel_ch_tipo"></canvas></div></div>
+          <div class="card chart-card"><h3>Por eixo temático</h3><p class="cap">por manifestação</p><div class="chart-box tallbox"><canvas id="rel_ch_eixo"></canvas></div></div>
+          <div class="card chart-card"><h3>Por área temática</h3><p class="cap">top 10 · por manifestação</p><div class="chart-box tallbox"><canvas id="rel_ch_area"></canvas></div></div>
+          <div class="card chart-card"><h3>Por subárea temática</h3><p class="cap">top 10 · por manifestação</p><div class="chart-box tallbox"><canvas id="rel_ch_subarea"></canvas></div></div>
+          <div class="card chart-card"><h3>Por meta ODS</h3><p class="cap">top 20 · por manifestação</p><div class="chart-box tallbox"><canvas id="rel_ch_meta"></canvas></div></div>
+          <div class="card chart-card"><h3>Por órgão demandado</h3><p class="cap">top 8</p><div class="chart-box tallbox"><canvas id="rel_ch_orgao"></canvas></div></div>
+          <div class="card chart-card"><h3>Por servidor</h3><p class="cap">top 10</p><div class="chart-box tallbox"><canvas id="rel_ch_serv"></canvas></div></div>
+          <div class="card chart-card"><h3>Por unidade responsável</h3><div class="chart-box"><canvas id="rel_ch_unidade"></canvas></div></div>
+          <div class="card chart-card"><h3>Tramitação</h3><p class="cap">na OGM × em órgão externo</p><div class="chart-box"><canvas id="rel_ch_tram"></canvas></div></div>
+        </div>
+        <div class="rel-sec">Alinhamento aos ODS — Agenda 2030</div>
+        <div class="card chart-card"><div class="chart-box"><canvas id="rel_ch_ods"></canvas></div>
+          <div class="ods-tiles">${odsPares.map(x=>{const o=AUX.ods.find(y=>y.numero===Number(x[0]))||{};return `<div class="ods-tile"><span class="sq" style="background:${ODS_COLORS[x[0]]||'#5a6480'}">${x[0]}</span><span><b>${esc(o.nome||('ODS '+x[0]))}</b><br>${x[1]} manifestação(ões)</span></div>`;}).join('')}</div>
+        </div>
+      </div>
+      <div class="rel-foot">Ouvidoria-Geral do Município de Londrina — Relatório gerado em ${geradoEm}</div>
+    </div>`;
+  $("#rel_print").onclick=()=>window.print();
+  const rot=(S.mensal||[]).map(x=>{const a=String(x[0]).split('-');return a[1]+'/'+a[0].slice(2);});
+  const ent=(S.mensal||[]).map(x=>x[1]), con=(S.mensal||[]).map(x=>x[2]);
+  if(typeof Chart!=='undefined' && document.getElementById('rel_ch_tempo')){
+    PAINEL_CHARTS.push(new Chart(document.getElementById('rel_ch_tempo'),{type:'line',
+      data:{labels:rot,datasets:[
+        {label:'Entradas',data:ent,borderColor:'#0056EF',backgroundColor:'#0056EF',tension:.3,pointRadius:3,fill:false},
+        {label:'Conclusões',data:con,borderColor:'#20BF40',backgroundColor:'#20BF40',tension:.3,pointRadius:3,fill:false}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:12,font:{size:11}}}},
+        scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{precision:0}}}}}));
+  }
+  const dS=S.status||[],dT=S.tipo||[],dA=S.area||[],dSub=S.subarea||[],dE=S.eixo||[],dM=S.meta||[],dO=S.orgao||[],dU=S.unidade||[],dServ=S.servidor||[];
+  mkChart('rel_ch_status','doughnut',dS.map(x=>x[0]),dS.map(x=>x[1]));
+  mkChart('rel_ch_tipo','bar',dT.map(x=>x[0]),dT.map(x=>x[1]),{color:'#7A5CF0'});
+  mkChart('rel_ch_eixo','bar',dE.map(x=>x[0]),dE.map(x=>x[1]),{horizontal:true,color:'#6A4CF0'});
+  mkChart('rel_ch_area','bar',dA.map(x=>x[0]),dA.map(x=>x[1]),{horizontal:true,color:'#0056EF'});
+  mkChart('rel_ch_subarea','bar',dSub.map(x=>x[0]),dSub.map(x=>x[1]),{horizontal:true,color:'#12A5B4'});
+  mkChart('rel_ch_meta','bar',dM.map(x=>x[0]),dM.map(x=>x[1]),{horizontal:true,color:'#E8823A'});
+  mkChart('rel_ch_orgao','bar',dO.map(x=>String(x[0]).split(' — ')[0]),dO.map(x=>x[1]),{horizontal:true,color:'#12A5B4'});
+  mkChart('rel_ch_serv','bar',dServ.map(x=>x[0]),dServ.map(x=>x[1]),{horizontal:true,color:'#F26522'});
+  mkChart('rel_ch_unidade','bar',dU.map(x=>String(x[0]).split(' — ')[0]),dU.map(x=>x[1]),{color:'#EDA704'});
+  mkChart('rel_ch_tram','doughnut',['Na OGM','Em órgão externo'],[total-(S.externos||0),S.externos||0]);
+  mkChart('rel_ch_ods','bar',odsPares.map(x=>'ODS '+x[0]),odsPares.map(x=>x[1]),{colors:odsPares.map(x=>ODS_COLORS[x[0]]||'#5a6480')});
 }
 
 /* ===== MAPA DE CALOR — pontos individuais, reutilizável e ampliável ===== */
